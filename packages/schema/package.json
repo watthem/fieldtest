@@ -1,0 +1,37 @@
+{
+  "name": "@fieldtest/schema",
+  "version": "0.1.0",
+  "description": "Define a data shape once; get a Standard Schema validator and a JSON Schema 2020-12 document from the same definition. Zero dependencies.",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+      "require": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": ["dist/**/*.js", "dist/**/*.mjs", "dist/**/*.d.ts", "dist/**/*.d.mts", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "clean": "rimraf dist",
+    "lint": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "keywords": ["fieldtest", "standard-schema", "json-schema", "validation", "schema"],
+  "author": "Matthew Hendricks <hello@matthewhendricks.net>",
+  "license": "MIT",
+  "homepage": "https://github.com/watthem/fieldtest",
+  "repository": { "type": "git", "url": "https://github.com/watthem/fieldtest.git", "directory": "packages/schema" },
+  "bugs": { "url": "https://github.com/watthem/fieldtest/issues" },
+  "devDependencies": {
+    "@types/node": "^18.19.101",
+    "ajv": "^8.17.1",
+    "tsup": "^7.2.0",
+    "typescript": "^5.8.3",
+    "vitest": "^0.34.4"
+  },
+  "engines": { "node": ">=18.0.0" }
+}
