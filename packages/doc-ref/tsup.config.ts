@@ -8,5 +8,5 @@ export default defineConfig({
 	sourcemap: true,
 	treeshake: true,
 	minify: true,
-	external: ["vitest"],
+	external: ["vitest", "typescript"],
 });
