@@ -72,11 +72,17 @@ function projectOptions(ts: typeof TS, file: string): TS.CompilerOptions {
 function importedNames(ts: typeof TS, code: string, language: string) {
 	// In TypeScript `<T>(x) => x` is a generic; read as JSX it swallows the code after it
 	const kind = /^(tsx|jsx|js|javascript)$/i.test(language) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-	// Vue, Svelte and HTML blocks keep imports in <script>; Astro keeps them between --- lines
-	const scripts = [...code.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)];
-	const segments = scripts.length
-		? scripts.map((m) => ({ text: m[2], start: m.index + m[1].length }))
-		: [{ text: code.replace(/^---$/gm, "   "), start: 0 }];
+	// Component blocks keep imports in <script>, and Astro also between --- lines. Other blocks are
+	// read whole, so a script tag inside a string cannot hide the code around it.
+	const parts = /^(vue|svelte|html|astro)$/i.test(language)
+		? [
+				...code.matchAll(/^(---\r?\n)([\s\S]*?)^---/gm),
+				...code.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g),
+			]
+		: [];
+	const segments = parts.length
+		? parts.map((m) => ({ text: m[2], start: m.index + m[1].length }))
+		: [{ text: code, start: 0 }];
 	const found: { symbol: string; specifier: string; offset: number }[] = [];
 
 	for (const { text, start } of segments) {

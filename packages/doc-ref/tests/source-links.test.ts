@@ -37,7 +37,7 @@ describe("docs to source links", () => {
 	it("passes real references and links them to the line at a commit", async () => {
 		put(
 			"docs/a.md",
-			'See [add](src:src/math.ts#add).\n\n```ts\nimport { add, two } from "demo-lib";\n// import { old } from "demo-lib";\nconst s = \'import { quoted } from "demo-lib"\';\n```\n',
+			'See [add](src:src/math.ts#add).\n\n```ts\nimport { add, two } from "demo-lib";\n// import { old } from "demo-lib";\nconst s = \'import { quoted } from "demo-lib"\';\n```\n\n```astro\n---\nimport { add } from "demo-lib";\n---\n<script>\nimport { two } from "demo-lib";\n</script>\n```\n',
 		);
 		git("add", "-A");
 		git("commit", "-qm", "x");
@@ -46,7 +46,7 @@ describe("docs to source links", () => {
 		const report = await run({ link: { repoUrl: "https://example.com/o/r", ref } });
 
 		expect(report.broken).toEqual([]);
-		expect([report.links, report.imports]).toEqual([1, 2]);
+		expect([report.links, report.imports]).toEqual([1, 4]);
 		expect(report.linked["docs/a.md"]).toContain(
 			`[add](https://example.com/o/r/blob/${ref}/src/math.ts#L2)`,
 		);
@@ -55,7 +55,7 @@ describe("docs to source links", () => {
 	it("reports the page, line and missing symbol", async () => {
 		put(
 			"docs/b.md",
-			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n[stale](src:src/index.ts#stale)\n\n```ts\nconst id = <T>(x: T) => x;\nimport { generic } from "demo-lib";\n```\n',
+			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n[stale](src:src/index.ts#stale)\n\n```ts\nconst id = <T>(x: T) => x;\nimport { generic } from "demo-lib";\nconst html = "<script></script>";\n```\n',
 		);
 
 		const report = await run();
