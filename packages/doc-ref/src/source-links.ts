@@ -49,9 +49,6 @@ interface Location {
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const SRC_LINK = /\]\(src:([^)\s#]+)(?:#([^)\s]+))?\)/g;
-const NAMED_IMPORT =
-	/\b(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^{}]*)\}\s*from\s*["']([^"']+)["']/g;
-
 async function loadTypeScript(): Promise<typeof TS> {
 	try {
 		const mod = (await import("typescript")) as unknown as { default?: typeof TS };
@@ -59,6 +56,59 @@ async function loadTypeScript(): Promise<typeof TS> {
 	} catch {
 		throw new Error("Checking source links needs the `typescript` package installed");
 	}
+}
+
+/** The compiler settings of the nearest tsconfig.json, so path aliases resolve */
+function projectOptions(ts: typeof TS, file: string): TS.CompilerOptions {
+	const config = ts.findConfigFile(path.dirname(file), ts.sys.fileExists);
+	if (!config) return {};
+	const { config: json, error } = ts.readConfigFile(config, ts.sys.readFile);
+	if (error) throw new Error(`Cannot read ${config}`);
+	return ts.parseJsonConfigFileContent(json, ts.sys, path.dirname(config), undefined, config)
+		.options;
+}
+
+/** Names imported or re-exported by real statements in a code block, not comments or strings */
+function importedNames(ts: typeof TS, code: string) {
+	// Vue, Svelte and HTML blocks keep imports in <script>; Astro keeps them between --- lines
+	const scripts = [...code.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)];
+	const segments = scripts.length
+		? scripts.map((m) => ({ text: m[2], start: m.index + m[1].length }))
+		: [{ text: code.replace(/^---$/gm, "   "), start: 0 }];
+	const found: { symbol: string; specifier: string; offset: number }[] = [];
+
+	for (const { text, start } of segments) {
+		const source = ts.createSourceFile(
+			"block.tsx",
+			text,
+			ts.ScriptTarget.Latest,
+			true,
+			ts.ScriptKind.TSX,
+		);
+		const visit = (node: TS.Node) => {
+			const bindings = ts.isImportDeclaration(node)
+				? node.importClause?.namedBindings
+				: ts.isExportDeclaration(node)
+					? node.exportClause
+					: undefined;
+			if (bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) {
+				const specifier = (node as TS.ImportDeclaration).moduleSpecifier;
+				if (specifier && ts.isStringLiteral(specifier)) {
+					for (const element of bindings.elements) {
+						const name = element.propertyName ?? element.name;
+						found.push({
+							symbol: name.text,
+							specifier: specifier.text,
+							offset: start + name.getStart(source),
+						});
+					}
+				}
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+	}
+	return found;
 }
 
 /** Read the exports of each source file once, with the line each is declared on */
@@ -69,13 +119,14 @@ function exportReader(ts: typeof TS) {
 		if (cached) return cached;
 
 		const program = ts.createProgram([file], {
+			moduleResolution: ts.ModuleResolutionKind.Bundler,
+			module: ts.ModuleKind.ESNext,
+			...projectOptions(ts, file),
 			allowJs: true,
 			noLib: true,
 			types: [],
 			jsx: ts.JsxEmit.Preserve,
 			target: ts.ScriptTarget.ESNext,
-			module: ts.ModuleKind.ESNext,
-			moduleResolution: ts.ModuleResolutionKind.Bundler,
 			allowImportingTsExtensions: true,
 			noEmit: true,
 		});
@@ -87,7 +138,8 @@ function exportReader(ts: typeof TS) {
 		for (const symbol of moduleSymbol ? checker.getExportsOfModule(moduleSymbol) : []) {
 			const target =
 				symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-			const declaration = (target.declarations ?? symbol.declarations)?.[0];
+			// A re-export of a name that does not exist resolves to a symbol with no declaration
+			const declaration = target.declarations?.[0];
 			if (!declaration) continue;
 			const declared = declaration.getSourceFile();
 			const name = ts.getNameOfDeclaration(declaration) ?? declaration;
@@ -134,7 +186,8 @@ export async function checkSourceLinks(options: SourceLinkOptions): Promise<Sour
 		throw new Error(`No Markdown pages matched: ${options.docs.join(", ")}`);
 	}
 
-	const exportsOf = exportReader(await loadTypeScript());
+	const ts = await loadTypeScript();
+	const exportsOf = exportReader(ts);
 	for (const [name, entry] of Object.entries(packages)) {
 		if (!fs.existsSync(path.resolve(sourceRoot, entry))) {
 			throw new Error(`Entry file for ${name} not found: ${entry}`);
@@ -156,36 +209,25 @@ export async function checkSourceLinks(options: SourceLinkOptions): Promise<Sour
 		let blockStart = 0;
 
 		const checkImports = () => {
-			for (const match of block.join("\n").matchAll(NAMED_IMPORT)) {
-				const [statement, names, specifier] = match;
+			const code = block.join("\n");
+			for (const { symbol, specifier, offset } of importedNames(ts, code)) {
 				const listed = Object.keys(packages).some(
 					(name) => specifier === name || specifier.startsWith(`${name}/`),
 				);
 				if (!listed) continue;
 				const entry = packages[specifier];
 				const exported = entry ? exportsOf(path.resolve(sourceRoot, entry)) : undefined;
-				// Blank out comments but keep newlines, so line numbers stay true
-				const clean = names.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (c) =>
-					c.replace(/[^\n]/g, " "),
-				);
-				let offset = match.index + statement.indexOf("{") + 1;
-				for (const part of clean.split(",")) {
-					const symbol = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0];
-					const at = offset + part.length - part.trimStart().length;
-					offset += part.length + 1;
-					if (!symbol) continue;
-					report.imports++;
-					if (exported?.has(symbol)) continue;
-					report.broken.push({
-						page,
-						line: blockStart + block.join("\n").slice(0, at).split("\n").length,
-						target: specifier,
-						symbol,
-						reason: exported
-							? `${specifier} has no export "${symbol}"`
-							: `no entry file given for ${specifier}`,
-					});
-				}
+				report.imports++;
+				if (exported?.has(symbol)) continue;
+				report.broken.push({
+					page,
+					line: blockStart + code.slice(0, offset).split("\n").length,
+					target: specifier,
+					symbol,
+					reason: exported
+						? `${specifier} has no export "${symbol}"`
+						: `no entry file given for ${specifier}`,
+				});
 			}
 		};
 

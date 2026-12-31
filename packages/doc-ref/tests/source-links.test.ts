@@ -26,7 +26,9 @@ const run = (extra = {}) =>
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "docref-"));
 	put("src/math.ts", "// adds\nexport function add(a: number, b: number) {\n\treturn a + b;\n}\n");
-	put("src/index.ts", 'export * from "./math";\n');
+	put("src/more.ts", "export const two = 2;\n");
+	put("tsconfig.json", '{ "compilerOptions": { "paths": { "@src/*": ["./src/*"] } } }');
+	put("src/index.ts", 'export * from "./math";\nexport * from "@src/more";\nexport { stale } from "./math";\n');
 	git("init", "-q");
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -35,7 +37,7 @@ describe("docs to source links", () => {
 	it("passes real references and links them to the line at a commit", async () => {
 		put(
 			"docs/a.md",
-			'See [add](src:src/math.ts#add).\n\n```ts\nimport { add } from "demo-lib";\n```\n',
+			'See [add](src:src/math.ts#add).\n\n```ts\nimport { add, two } from "demo-lib";\n// import { old } from "demo-lib";\nconst s = \'import { quoted } from "demo-lib"\';\n```\n',
 		);
 		git("add", "-A");
 		git("commit", "-qm", "x");
@@ -44,7 +46,7 @@ describe("docs to source links", () => {
 		const report = await run({ link: { repoUrl: "https://example.com/o/r", ref } });
 
 		expect(report.broken).toEqual([]);
-		expect([report.links, report.imports]).toEqual([1, 1]);
+		expect([report.links, report.imports]).toEqual([1, 2]);
 		expect(report.linked["docs/a.md"]).toContain(
 			`[add](https://example.com/o/r/blob/${ref}/src/math.ts#L2)`,
 		);
@@ -53,7 +55,7 @@ describe("docs to source links", () => {
 	it("reports the page, line and missing symbol", async () => {
 		put(
 			"docs/b.md",
-			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n',
+			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n[stale](src:src/index.ts#stale)\n',
 		);
 
 		const report = await run();
@@ -62,6 +64,7 @@ describe("docs to source links", () => {
 			["docs/b.md", 1, "subtract"],
 			["docs/b.md", 6, "multiply"],
 			["docs/b.md", 10, "src/nope.ts"],
+			["docs/b.md", 11, "stale"],
 		]);
 	});
 });
