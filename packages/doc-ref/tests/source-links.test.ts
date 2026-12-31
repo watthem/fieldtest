@@ -55,7 +55,7 @@ describe("docs to source links", () => {
 	it("reports the page, line and missing symbol", async () => {
 		put(
 			"docs/b.md",
-			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n[stale](src:src/index.ts#stale)\n',
+			'[gone](src:src/math.ts#subtract)\n\n```ts\nimport {\n\tadd,\n\tmultiply,\n} from "demo-lib";\n```\n\n[nofile](src:src/nope.ts)\n[stale](src:src/index.ts#stale)\n\n```ts\nconst id = <T>(x: T) => x;\nimport { generic } from "demo-lib";\n```\n',
 		);
 
 		const report = await run();
@@ -65,6 +65,7 @@ describe("docs to source links", () => {
 			["docs/b.md", 6, "multiply"],
 			["docs/b.md", 10, "src/nope.ts"],
 			["docs/b.md", 11, "stale"],
+			["docs/b.md", 15, "generic"],
 		]);
 	});
 });

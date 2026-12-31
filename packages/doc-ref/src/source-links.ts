@@ -69,7 +69,9 @@ function projectOptions(ts: typeof TS, file: string): TS.CompilerOptions {
 }
 
 /** Names imported or re-exported by real statements in a code block, not comments or strings */
-function importedNames(ts: typeof TS, code: string) {
+function importedNames(ts: typeof TS, code: string, language: string) {
+	// In TypeScript `<T>(x) => x` is a generic; read as JSX it swallows the code after it
+	const kind = /^(tsx|jsx|js|javascript)$/i.test(language) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 	// Vue, Svelte and HTML blocks keep imports in <script>; Astro keeps them between --- lines
 	const scripts = [...code.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)];
 	const segments = scripts.length
@@ -79,11 +81,11 @@ function importedNames(ts: typeof TS, code: string) {
 
 	for (const { text, start } of segments) {
 		const source = ts.createSourceFile(
-			"block.tsx",
+			kind === ts.ScriptKind.TSX ? "block.tsx" : "block.ts",
 			text,
 			ts.ScriptTarget.Latest,
 			true,
-			ts.ScriptKind.TSX,
+			kind,
 		);
 		const visit = (node: TS.Node) => {
 			const bindings = ts.isImportDeclaration(node)
@@ -207,10 +209,11 @@ export async function checkSourceLinks(options: SourceLinkOptions): Promise<Sour
 		let fence: string | undefined;
 		let block: string[] = [];
 		let blockStart = 0;
+		let language = "";
 
 		const checkImports = () => {
 			const code = block.join("\n");
-			for (const { symbol, specifier, offset } of importedNames(ts, code)) {
+			for (const { symbol, specifier, offset } of importedNames(ts, code, language)) {
 				const listed = Object.keys(packages).some(
 					(name) => specifier === name || specifier.startsWith(`${name}/`),
 				);
@@ -244,6 +247,7 @@ export async function checkSourceLinks(options: SourceLinkOptions): Promise<Sour
 				fence = marker;
 				block = [];
 				blockStart = index + 1;
+				language = text.replace(FENCE, "").trim().split(/[\s{:]/)[0];
 				return text;
 			}
 
