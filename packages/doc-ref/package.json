@@ -61,9 +61,13 @@
 		"access": "public"
 	},
 	"peerDependencies": {
+		"typescript": ">=5.0.0",
 		"vitest": ">=1.0.0"
 	},
 	"peerDependenciesMeta": {
+		"typescript": {
+			"optional": true
+		},
 		"vitest": {
 			"optional": true
 		}

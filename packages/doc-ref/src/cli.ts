@@ -7,6 +7,7 @@
  */
 
 import { generateReport, formatReport, formatDebtReport } from "../index";
+import { runSourceLinks, SOURCE_LINKS_HELP } from "./source-links-cli";
 
 interface CliOptions {
 	projectDir: string;
@@ -45,12 +46,27 @@ function parseArgs(args: string[]): CliOptions {
 async function main() {
 	const args = process.argv.slice(2);
 
+	if (args[0] === "links") {
+		if (args.includes("--help") || args.includes("-h")) {
+			console.log(SOURCE_LINKS_HELP);
+			return;
+		}
+		try {
+			process.exitCode = await runSourceLinks(args.slice(1));
+		} catch (error) {
+			console.error("Error:", error instanceof Error ? error.message : error);
+			process.exitCode = 1;
+		}
+		return;
+	}
+
 	if (args.includes("--help") || args.includes("-h")) {
 		console.log(`
 @fieldtest/doc-ref - Doc-driven testing validation
 
 Usage:
   doc-ref [project-dir] [options]
+  doc-ref links <page-glob>... --source <dir>   (see doc-ref links --help)
 
 Options:
   --verbose, -v       Show detailed reference information

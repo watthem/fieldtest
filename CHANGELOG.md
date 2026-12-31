@@ -5,6 +5,12 @@ All notable changes to FieldTest will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`@fieldtest/doc-ref`**: `doc-ref links` checks links from Markdown to source exports, and package imports in code blocks, and can write pages with line links at a commit or tag. `typescript` is a new optional peer dependency.
+
 ## [1.0.0] - 2025-10-05
 
 ### Added

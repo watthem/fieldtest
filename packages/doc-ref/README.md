@@ -9,6 +9,35 @@ Documentation and tests often drift apart. Tests claim to validate behavior desc
 - The referenced line numbers changed after edits
 - The section heading was reworded
 
+## Source links: check that docs point at real code
+
+Name a file and an export in any Markdown page, with a path relative to your source root:
+
+```markdown
+[`parse`](src:src/parse.ts#parse)
+```
+
+```bash
+doc-ref links 'docs/**/*.md' --source . --package my-lib=src/index.ts
+```
+
+This reports the page, line and missing name, and exits 1. It checks `src:` links and, for each
+`--package`, the named imports from it inside code blocks. Give each subpath its own `--package`.
+Re-exports are followed. It needs `typescript` installed.
+
+A `src:` link does not open in a browser. Add `--repo-url`, `--ref` and `--out` to write a copy of
+the pages with links to the exact line:
+
+```bash
+doc-ref links 'docs/**/*.md' --source . \
+  --repo-url https://github.com/owner/repo --ref v1.2.0 --out build/docs
+```
+
+The files on disk must match `--ref`. Your pages are not changed. From code, use `checkSourceLinks()`.
+
+Not checked: names written in plain text or inline code, default imports, class members, and
+anchors inside non-TypeScript/JavaScript files.
+
 ## The Solution
 
 `@fieldtest/doc-ref` scans your test files for documentation references and validates they point to real, existing content.

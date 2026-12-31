@@ -40,6 +40,14 @@ export {
 	validateReferences,
 } from "./src/validator";
 
+// Source links (docs to code)
+export { checkSourceLinks } from "./src/source-links";
+export type {
+	SourceLinkOptions,
+	SourceLinkReport,
+	BrokenSourceRef,
+} from "./src/source-links";
+
 // Reporter
 export {
 	calculateCoverage,
